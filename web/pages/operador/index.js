@@ -29,9 +29,11 @@ export default function PanelOperador() {
         <Link href="/operador/cajones">Ocupar / liberar cajones</Link>
         <Link href="/operador/tarifas">Tarifas y condiciones</Link>
         <Link href="/operador/cobro">Cobro y salida</Link>
-        <Link href="/operador/rpc">Servicio gRPC</Link>
       </div>
-      <h2>Últimos boletos</h2>
+      <div className="encabezado-tabla">
+        <h2>Últimos boletos</h2>
+        <Link className="btn" href="/operador/boletos">Consultar todos los boletos</Link>
+      </div>
       {recientes && recientes.length === 0 && <p>Todavía no hay boletos en tus estacionamientos.</p>}
       {recientes && recientes.length > 0 && (
         <div className="tabla-scroll">

@@ -24,8 +24,6 @@ directamente, sino que **llama al procedimiento remoto** `ConsultarAforo`.
 | `backend/grpc/servidor.js` | **Servidor gRPC**: implementa cada procedimiento usando el modelo y la base de datos |
 | `backend/grpc/cliente.js` | **Cliente gRPC** que usa Express (con tiempo límite y conversión de errores gRPC → HTTP) |
 | `backend/grpc/demo.js` | Cliente de demostración por terminal (todas las llamadas + streaming) |
-| `backend/controlador/rpc_controlador.js` | Endpoints `/api/rpc/...` que muestran cada llamada en la web |
-| `web/pages/operador/rpc.js` | Página **Servicio gRPC** del operador |
 
 ## Procedimientos remotos
 | Procedimiento | Tipo | Solicitud → Respuesta | Uso en el sistema |
@@ -74,7 +72,6 @@ npm start     # inicia el servidor gRPC en 127.0.0.1:50051 y después la API RES
 ```
 - `http://localhost:3001/salud` → `{"api":"ok","base_de_datos":"ok","grpc":"ok"}`
 - `http://localhost:3001/api/aforo` → incluye `"via":"gRPC"`
-- En la web, entra como **operador** → menú **Servicio gRPC**: cada botón hace una llamada y muestra la respuesta y el tiempo.
 
 ### En Render
 No hay que configurar nada: `npm start` levanta ambos servidores en el mismo contenedor y Express se conecta a gRPC por

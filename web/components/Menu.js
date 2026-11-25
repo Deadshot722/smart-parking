@@ -44,8 +44,8 @@ export default function Menu() {
           <Link href="/operador/estacionamientos">Gestión de estacionamientos</Link>
           <Link href="/operador/cajones">Cajones</Link>
           <Link href="/operador/tarifas">Tarifas</Link>
+          <Link href="/operador/boletos">Boletos</Link>
           <Link href="/operador/cobro">Cobro y salida</Link>
-          <Link href="/operador/rpc">Servicio gRPC</Link>
         </>
       )}
       {usuario ? (

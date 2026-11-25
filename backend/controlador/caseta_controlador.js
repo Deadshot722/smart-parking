@@ -22,6 +22,29 @@ const salida = manejar(async (req, res) => {
     res.json(await modelo.salida(folio.trim(), req.usuario.id_usuario));
 });
 
+// Consulta de TODOS los boletos del operador: ?folio=&estado=&estacionamiento=&pagina=
+const POR_PAGINA = 20;
+const todos = manejar(async (req, res) => {
+    const { folio = '', estado = '', estacionamiento = '', pagina = '1' } = req.query;
+    if (folio && !/^[A-Za-z0-9-]{1,20}$/.test(folio)) return res.status(400).json({ error: 'El folio solo puede tener letras, números y guiones' });
+    if (estado && !modelo.ESTADOS.includes(estado)) return res.status(400).json({ error: 'El estado debe ser Activo, Pagado o Finalizado' });
+    const idEst = estacionamiento ? Number(estacionamiento) : null;
+    if (estacionamiento && !(Number.isInteger(idEst) && idEst > 0)) return res.status(400).json({ error: 'Estacionamiento inválido' });
+    if (idEst && !(await estacionamientos.esDelOperador(req.usuario.id_usuario, idEst))) {
+        return res.status(403).json({ error: 'Este estacionamiento no te pertenece' });
+    }
+    const numPagina = Math.max(1, Math.min(10000, parseInt(pagina, 10) || 1));
+
+    const { total, boletos } = await modelo.buscarDelOperador(req.usuario.id_usuario, {
+        folio,
+        estado,
+        idEstacionamiento: idEst,
+        pagina: numPagina,
+        porPagina: POR_PAGINA,
+    });
+    res.json({ total, pagina: numPagina, por_pagina: POR_PAGINA, paginas: Math.max(1, Math.ceil(total / POR_PAGINA)), boletos });
+});
+
 const recientes = manejar(async (req, res) => res.json(await modelo.recientes(15, req.usuario.id_usuario)));
 
-module.exports = { consultar, salida, recientes };
+module.exports = { consultar, salida, recientes, todos };

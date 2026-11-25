@@ -5,7 +5,6 @@ const est = require('../controlador/estacionamientos_controlador');
 const tarifas = require('../controlador/tarifas_controlador');
 const boletos = require('../controlador/boletos_controlador');
 const caseta = require('../controlador/caseta_controlador');
-const rpc = require('../controlador/rpc_controlador');
 const github = require('../controlador/github_controlador');
 
 const router = express.Router();
@@ -60,13 +59,8 @@ router.get('/boletos/comprobante', conductor, boletos.comprobante);
 
 // Caseta de cobro y salida (operador)
 router.get('/caseta/recientes', operador, caseta.recientes);
+router.get('/caseta/boletos', operador, caseta.todos);
 router.get('/caseta/boleto/:folio', operador, caseta.consultar);
 router.post('/caseta/salida', operador, caseta.salida);
-
-// Llamadas a procedimientos remotos (gRPC) desde la página "Servicio gRPC" del operador
-router.get('/rpc/estado', operador, rpc.estado);
-router.get('/rpc/disponibilidad/:id', operador, rpc.disponibilidad);
-router.get('/rpc/boleto/:folio', operador, rpc.boleto);
-router.get('/rpc/cobro', operador, rpc.cobro);
 
 module.exports = router;

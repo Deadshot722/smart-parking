@@ -165,14 +165,13 @@ footer {
 .casilla { flex-direction: row !important; align-items: center; gap: 8px !important; }
 a.btn { display: inline-block; text-decoration: none; color: var(--crema); }
 
-/* ---------- Página Servicio gRPC ---------- */
-.panel h2 { font-size: 20px; margin-bottom: 10px; color: var(--crema); }
-.panel .fila { margin-bottom: 10px; }
-.json { background: rgba(0, 0, 0, 0.25); color: var(--crema); padding: 12px; border-radius: 8px; overflow-x: auto; font-size: 13px; max-height: 320px; }
-.panel details summary { cursor: pointer; margin-bottom: 6px; }
-
 /* ---------- GitHub ---------- */
 .separador { display: flex; align-items: center; gap: 10px; max-width: 400px; margin: 18px 0; color: var(--text-secondary); font-size: 13px; }
 .separador::before, .separador::after { content: ''; flex: 1; height: 1px; background: var(--border-fuerte); }
 a.btn-github { display: inline-flex; align-items: center; justify-content: center; gap: 10px; width: 100%; max-width: 400px; padding: 10px 16px; border-radius: calc(var(--radius) - 4px); font-weight: 600; text-decoration: none; min-height: 44px; margin-bottom: 12px; background: #1f2328; color: #fff; border: 1px solid #3d444d; }
 a.btn-github:hover { background: #32383f; color: #fff; }
+
+/* ---------- Consulta de boletos ---------- */
+.encabezado-tabla { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.encabezado-tabla h2 { margin: 0; }
+.paginas { justify-content: center; align-items: center; margin-top: 14px; }

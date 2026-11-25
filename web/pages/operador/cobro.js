@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { useRouter } from 'next/router';
 import { pedirJSON, enviar } from '../../lib/api';
 import useSesion from '../../hooks/useSesion';
 import { dinero, duracion, formatearFechaHora } from '../../lib/formato';
@@ -11,16 +12,30 @@ export default function Cobro() {
   const [error, setError] = useState('');
   const [exito, setExito] = useState('');
 
-  async function buscar(e) {
-    e.preventDefault();
+  const router = useRouter();
+
+  async function consultar(texto) {
     setError(''); setExito(''); setBoleto(null);
-    if (!/^[A-Za-z0-9-]{1,20}$/.test(folio.trim())) return setError('Escribe un folio válido.');
+    if (!/^[A-Za-z0-9-]{1,20}$/.test(texto.trim())) return setError('Escribe un folio válido.');
     try {
-      setBoleto(await pedirJSON(`/caseta/boleto/${encodeURIComponent(folio.trim())}`));
+      setBoleto(await pedirJSON(`/caseta/boleto/${encodeURIComponent(texto.trim())}`));
     } catch (err) {
       setError(err.message);
     }
   }
+
+  function buscar(e) {
+    e.preventDefault();
+    consultar(folio);
+  }
+
+  // Si viene de "Consulta de boletos" (/operador/cobro?folio=000001) se busca solo
+  useEffect(() => {
+    if (!usuario || !router.isReady || typeof router.query.folio !== 'string') return;
+    setFolio(router.query.folio);
+    consultar(router.query.folio);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [usuario, router.isReady, router.query.folio]);
 
   async function confirmar() {
     setError('');

@@ -293,4 +293,40 @@ async function recientes(limite = 10, idOperador) {
     return filas.map(formatear);
 }
 
-module.exports = { NO_ES_TUYO, porFolio, actualDeUsuario, historial, entrada, vincular, ubicar, liberar, pagar, ultimoComprobante, salida, recientes };
+// Consulta de todos los boletos de los estacionamientos del operador, con filtros y páginas
+const ESTADOS = ['Activo', 'Pagado', 'Finalizado'];
+
+async function buscarDelOperador(idOperador, { folio, estado, idEstacionamiento, pagina = 1, porPagina = 20 } = {}) {
+    const condiciones = [DEL_OPERADOR];
+    const parametros = [idOperador];
+    if (folio) {
+        condiciones.push('b.folio ILIKE ?');
+        parametros.push(`%${folio}%`);
+    }
+    if (estado) {
+        condiciones.push('b.estado = ?');
+        parametros.push(estado);
+    }
+    if (idEstacionamiento) {
+        condiciones.push('est.id_estacionamiento = ?');
+        parametros.push(idEstacionamiento);
+    }
+    const donde = condiciones.join(' AND ');
+
+    const { rows: conteo } = await db.query(
+        `SELECT COUNT(*) AS total
+           FROM boleto b
+           JOIN estancia e ON e.id_boleto = b.id_boleto
+           JOIN tarifa t ON t.id_tarifa = e.id_tarifa
+           JOIN estacionamiento est ON est.id_estacionamiento = t.id_estacionamiento
+          WHERE ${donde}`,
+        parametros
+    );
+    const filas = await consultar(db, donde, parametros, {
+        orden: 'ORDER BY b.id_boleto DESC',
+        limite: `LIMIT ${Number(porPagina)} OFFSET ${(Number(pagina) - 1) * Number(porPagina)}`,
+    });
+    return { total: Number(conteo[0].total), boletos: filas.map(formatear) };
+}
+
+module.exports = { ESTADOS, buscarDelOperador, NO_ES_TUYO, porFolio, actualDeUsuario, historial, entrada, vincular, ubicar, liberar, pagar, ultimoComprobante, salida, recientes };
