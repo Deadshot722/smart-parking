@@ -54,12 +54,18 @@ async function revisarDireccionReal(direccion, res) {
     const r = await verificarDireccion(direccion);
     if (r.encontrada === false) {
         res.status(400).json({
-            error: 'No encontramos esa dirección en el mapa. Escríbela completa: calle y número, colonia, alcaldía o municipio y ciudad.',
+            error: 'No encontramos esa dirección en el mapa: ni la calle ni la colonia o municipio. Revisa que estén bien escritos y separados por comas (calle y número, colonia, municipio, estado).',
         });
         return false;
     }
     return r;
 }
+
+// Si solo se encontró la colonia o el municipio, se avisa (la calle no está en el mapa, pero la zona sí es real)
+const mensajeGuardado = (r) =>
+    r.nivel === 'zona'
+        ? 'Estructura guardada correctamente (la calle no aparece en el mapa, pero sí la colonia o municipio)'
+        : 'Estructura guardada correctamente';
 
 const crear = manejar(async (req, res) => {
     const error = datosValidos(req.body || {});
@@ -70,7 +76,7 @@ const crear = manejar(async (req, res) => {
     const r = await revisarDireccionReal(direccion, res);
     if (!r) return;
     const e = await modelo.crear({ nombre, direccion, horario, idOperador: req.usuario.id_usuario });
-    res.status(201).json({ ...e, mensaje: 'Estructura guardada correctamente', ubicacion_encontrada: r.lugar || null });
+    res.status(201).json({ ...e, mensaje: mensajeGuardado(r), ubicacion_encontrada: r.lugar || null });
 });
 
 const actualizar = manejar(async (req, res) => {
@@ -88,7 +94,7 @@ const actualizar = manejar(async (req, res) => {
         if (!r) return;
     }
     const e = await modelo.actualizar(req.params.id, { nombre, direccion, horario });
-    res.json({ ...e, mensaje: 'Estructura guardada correctamente', ubicacion_encontrada: r.lugar || null });
+    res.json({ ...e, mensaje: mensajeGuardado(r), ubicacion_encontrada: r.lugar || null });
 });
 
 const eliminar = manejar(async (req, res) => {
