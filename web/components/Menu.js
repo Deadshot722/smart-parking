@@ -29,6 +29,8 @@ export default function Menu() {
     <nav aria-label="Navegación principal">
       <strong className="marca">🅿 Smart-Parking</strong>
       <Link href="/">Inicio</Link>
+      {/* Panel de cada rol: es la pantalla de "Hola, nombre" que se abre al iniciar sesión */}
+      {usuario && <Link href={usuario.rol === 'Operador' ? '/operador' : '/conductor'}>Panel</Link>}
       {usuario && <Link href="/disponibilidad">Disponibilidad</Link>}
       {usuario && usuario.rol === 'Conductor' && (
         <>
@@ -40,7 +42,6 @@ export default function Menu() {
       )}
       {usuario && usuario.rol === 'Operador' && (
         <>
-          <Link href="/operador">Panel</Link>
           <Link href="/operador/estacionamientos">Gestión de estacionamientos</Link>
           <Link href="/operador/cajones">Cajones</Link>
           <Link href="/operador/tarifas">Tarifas</Link>
