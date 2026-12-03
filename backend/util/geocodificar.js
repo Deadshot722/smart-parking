@@ -1,7 +1,9 @@
-// Comprueba que una dirección exista de verdad usando el buscador gratuito de OpenStreetMap (Nominatim).
+// OPCIONAL (apagado por defecto): busca la dirección en el mapa gratuito de OpenStreetMap (Nominatim).
+// Un mapa no puede asegurar que una dirección exista (faltan calles, números y colonias nuevas), así que
+// por defecto solo se revisa el formato y el operador es responsable de escribir la dirección correcta.
 // Reglas de uso de Nominatim: máximo 1 consulta por segundo e identificarse con User-Agent.
 // Variables de entorno opcionales:
-//   VALIDAR_DIRECCION=false   -> desactiva la consulta (solo se revisa el formato)
+//   VALIDAR_DIRECCION=true    -> activa la búsqueda en el mapa (rechaza direcciones que no encuentre)
 //   PAIS_DIRECCION=mx         -> país donde se busca (código ISO, por defecto México)
 
 const URL_NOMINATIM = 'https://nominatim.openstreetmap.org/search';
@@ -85,7 +87,7 @@ function candidatos(direccion) {
 //   { encontrada: false }                 -> ni la calle ni la zona existen (se rechaza)
 //   { encontrada: null }                  -> el servicio no respondió (no se bloquea al operador)
 async function verificarDireccion(direccion) {
-    if (process.env.VALIDAR_DIRECCION === 'false') return { encontrada: null };
+    if (process.env.VALIDAR_DIRECCION !== 'true') return { encontrada: null };
     const limite = Date.now() + 15000; // máximo 15 s buscando
     try {
         for (const c of candidatos(direccion)) {

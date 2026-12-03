@@ -25,9 +25,19 @@ export default function Estancia() {
           <div>{b.estacionamiento}</div>
           <div>Entrada: <strong>{formatearFechaHora(b.entrada)}</strong></div>
           <div>Tiempo: <strong>{duracion(b.minutos)}</strong></div>
-          <div>Monto: <strong>{dinero(b.pagado ? b.monto_pagado : b.monto_total)}</strong> {b.pagado && <span className="exito">· Pagado</span>}</div>
+          <div>
+            Monto: <strong>{dinero(b.pagado ? b.monto_pagado : b.monto_total)}</strong>{' '}
+            {b.pagado && !b.tolerancia_vencida && <span className="exito">· Pagado</span>}
+            {b.tolerancia_vencida && <span className="error">· Tolerancia vencida</span>}
+          </div>
           <div>Ubicación: {b.cajon ? `${b.nivel} · Sector ${b.sector} · Cajón ${b.cajon}` : 'Sin cajón guardado'}</div>
-          {b.pagado && <p className="aviso">Tolerancia restante para salir: <strong>{b.tolerancia_restante} min</strong>{b.monto_extra > 0 ? ` · Tiempo excedido: se cobrará ${dinero(b.monto_extra)} extra en caseta.` : ''}</p>}
+          {b.pagado && !b.tolerancia_vencida && <p className="aviso">Tolerancia restante para salir: <strong>{b.tolerancia_restante} min</strong>. Si no sales a tiempo se te cobrará el tiempo extra.</p>}
+          {b.tolerancia_vencida && (
+            <p className="aviso">
+              <strong>Tu tolerancia para salir terminó hace {duracion(b.minutos_excedidos)}.</strong> Desde entonces se cobra el tiempo extra
+              por hora o fracción: <strong>{dinero(b.monto_extra)}</strong>. Págalo en la caseta para poder salir.
+            </p>
+          )}
           <div className="acciones">
             <Link href="/disponibilidad"><button className="secundario">Verificar disponibilidad</button></Link>
             <Link href="/conductor/ubicacion"><button className="secundario">Ubicar mi vehículo</button></Link>

@@ -2,6 +2,7 @@
 const db = require('../db');
 const { ErrorNegocio } = require('../util/errores');
 const { resumenCobro, calcularMonto, redondear } = require('../util/cobro');
+const { minutosDeHora } = require('../validaciones');
 
 // Los minutos se calculan en PostgreSQL (NOW()) para que no dependan de la zona horaria del servidor Node.
 const SELECT_DETALLE = `
@@ -69,9 +70,41 @@ async function historial(idUsuario) {
     return filas.map(formatear);
 }
 
+// ¿El estacionamiento está abierto ahora? Horario "HH:MM - HH:MM" o "24 horas" (sin horario = siempre abierto).
+// La hora se toma en la zona horaria del estacionamiento (ZONA_HORARIA, por defecto Ciudad de México), no la del servidor.
+const ZONA_HORARIA = process.env.ZONA_HORARIA || 'America/Mexico_City';
+
+async function revisarHorario(cx, idEstacionamiento) {
+    const { rows } = await cx.query(
+        "SELECT horario, to_char(NOW() AT TIME ZONE ?, 'HH24:MI') AS hora FROM estacionamiento WHERE id_estacionamiento = ?",
+        [ZONA_HORARIA, idEstacionamiento]
+    );
+    if (rows.length === 0) throw new ErrorNegocio(404, 'Estacionamiento no encontrado');
+    const { horario, hora } = rows[0];
+    const m = /^(\d{2}:\d{2}) - (\d{2}:\d{2})$/.exec(String(horario || '').trim());
+    if (!m) return; // "24 horas" o sin horario
+    const ahora = minutosDeHora(hora);
+    if (ahora < minutosDeHora(m[1]) || ahora >= minutosDeHora(m[2])) {
+        throw new ErrorNegocio(409, `El estacionamiento está cerrado en este momento (horario ${horario}, son las ${hora})`);
+    }
+}
+
 // ---------- Entrada del estacionamiento (RF-1.3, RF-1.4): "Obtener boleto" ----------
-async function entrada(idEstacionamiento) {
+// El boleto queda registrado de una vez en la cuenta del conductor que lo pide. Así nadie puede "adivinar"
+// un folio ajeno para quedárselo, y cada conductor solo puede tener un boleto activo (no puede llenar el estacionamiento).
+async function entrada(idEstacionamiento, idUsuario) {
     return db.transaccion(async (cx) => {
+        // Se bloquea la fila del usuario: si manda dos entradas al mismo tiempo, la segunda espera a la primera.
+        await cx.query('SELECT id_usuario FROM usuario WHERE id_usuario = ? FOR UPDATE', [idUsuario]);
+        const { rows: activos } = await cx.query(
+            "SELECT folio FROM boleto WHERE id_usuario = ? AND estado IN ('Activo', 'Pagado') LIMIT 1",
+            [idUsuario]
+        );
+        if (activos.length > 0) {
+            throw new ErrorNegocio(409, `Ya tienes un boleto activo (folio ${activos[0].folio}). Sal por la caseta antes de pedir otro`);
+        }
+        await revisarHorario(cx, idEstacionamiento);
+
         const { rows: tarifas } = await cx.query(
             'SELECT id_tarifa FROM tarifa WHERE id_estacionamiento = ? ORDER BY id_tarifa DESC LIMIT 1',
             [idEstacionamiento]
@@ -93,8 +126,8 @@ async function entrada(idEstacionamiento) {
         const { rows: reloj } = await cx.query('SELECT NOW() AS ahora');
         const ahora = reloj[0].ahora;
         const { rows: boleto } = await cx.query(
-            'INSERT INTO boleto (folio, fecha_entrada) VALUES (?, ?) RETURNING id_boleto',
-            [`T${Date.now()}${Math.floor(Math.random() * 1000)}`.slice(0, 20), ahora] // folio temporal; se reemplaza abajo
+            'INSERT INTO boleto (id_usuario, folio, fecha_entrada) VALUES (?, ?, ?) RETURNING id_boleto',
+            [idUsuario, `T${Date.now()}${Math.floor(Math.random() * 1000)}`.slice(0, 20), ahora] // folio temporal; se reemplaza abajo
         );
         const idBoleto = boleto[0].id_boleto;
         const folio = String(idBoleto).padStart(6, '0');
@@ -191,8 +224,8 @@ async function crearPagoYComprobante(cx, { idEstancia, monto, metodo, tolerancia
     ]);
 }
 
-// CU-4.2: pago digital simulado. Los datos de la tarjeta NO se guardan (solo los últimos 4 dígitos).
-async function pagar(idUsuario, ultimos4) {
+// CU-4.2: pago digital simulado. Los datos de la tarjeta NO se guardan (solo marca y últimos 4 dígitos).
+async function pagar(idUsuario, metodo) {
     return db.transaccion(async (cx) => {
         const filas = await consultar(cx, "b.id_usuario = ? AND b.estado IN ('Activo', 'Pagado')", [idUsuario], {
             bloquear: true,
@@ -201,13 +234,18 @@ async function pagar(idUsuario, ultimos4) {
         });
         const fila = filas[0];
         if (!fila) throw new ErrorNegocio(404, 'Primero registra tu boleto');
-        if (fila.estado === 'Pagado') throw new ErrorNegocio(409, 'Este boleto ya está pagado');
+        if (fila.estado === 'Pagado') {
+            if (resumenCobro(fila).tolerancia_vencida) {
+                throw new ErrorNegocio(409, 'Tu tolerancia para salir ya terminó: el tiempo extra se paga en la caseta');
+            }
+            throw new ErrorNegocio(409, 'Este boleto ya está pagado');
+        }
 
         const monto = calcularMonto(fila.minutos_estancia, fila.costo);
         await crearPagoYComprobante(cx, {
             idEstancia: fila.id_estancia,
             monto,
-            metodo: `Tarjeta ****${ultimos4}`,
+            metodo,
             tolerancia: fila.minutos_tolerancia,
         });
         await cx.query("UPDATE boleto SET estado = 'Pagado' WHERE id_boleto = ?", [fila.id_boleto]);
@@ -243,23 +281,50 @@ async function ultimoComprobante(idUsuario) {
 const DEL_OPERADOR = 'est.id_estacionamiento IN (SELECT id_estacionamiento FROM operador_estacionamiento WHERE id_usuario = ?)';
 const NO_ES_TUYO = 'Ese boleto es de un estacionamiento que no administras';
 
-async function salida(folio, idOperador) {
+const dinero = (n) => `$${Number(n).toFixed(2)}`;
+
+// Bloquea el boleto (y su estancia) y revisa que sea de un estacionamiento del operador
+async function boletoDeCaseta(cx, folio, idOperador) {
+    const filas = await consultar(cx, 'b.folio = ?', [folio], { bloquear: true });
+    const fila = filas[0];
+    if (!fila) throw new ErrorNegocio(404, 'No existe un boleto con ese folio');
+    if (idOperador) {
+        const { rows } = await cx.query(
+            'SELECT 1 FROM operador_estacionamiento WHERE id_usuario = ? AND id_estacionamiento = ?',
+            [idOperador, fila.id_estacionamiento]
+        );
+        if (rows.length === 0) throw new ErrorNegocio(403, NO_ES_TUYO);
+    }
+    if (fila.estado === 'Finalizado') throw new ErrorNegocio(409, 'Ese boleto ya tiene su salida registrada');
+    return fila;
+}
+
+// RF-1.8: registrar la salida en caseta.
+// Si hay algo por cobrar (no pagó en la app, o pagó pero se le venció la tolerancia), el operador DEBE confirmar
+// que lo cobró mandando `cobrado` con el monto exacto. Sin esa confirmación no se puede dar la salida
+// (la otra opción es darle un boleto nuevo por el tiempo extra: ver nuevoBoletoPorExcedente).
+async function salida(folio, idOperador, cobrado) {
     return db.transaccion(async (cx) => {
-        const filas = await consultar(cx, 'b.folio = ?', [folio], { bloquear: true });
-        const fila = filas[0];
-        if (!fila) throw new ErrorNegocio(404, 'No existe un boleto con ese folio');
-        if (idOperador) {
-            const { rows } = await cx.query(
-                'SELECT 1 FROM operador_estacionamiento WHERE id_usuario = ? AND id_estacionamiento = ?',
-                [idOperador, fila.id_estacionamiento]
-            );
-            if (rows.length === 0) throw new ErrorNegocio(403, NO_ES_TUYO);
-        }
-        if (fila.estado === 'Finalizado') throw new ErrorNegocio(409, 'Ese boleto ya tiene su salida registrada');
-
+        const fila = await boletoDeCaseta(cx, folio, idOperador);
         const cobro = resumenCobro(fila);
-        const montoTotal = fila.id_pago ? redondear(cobro.monto_pagado + cobro.monto_extra) : cobro.monto_total;
+        const aCobrar = cobro.monto_a_cobrar;
 
+        if (aCobrar > 0) {
+            if (cobrado === undefined || cobrado === null || cobrado === '') {
+                throw new ErrorNegocio(
+                    409,
+                    cobro.tolerancia_vencida
+                        ? `Falta cobrar ${dinero(aCobrar)}: se le venció la tolerancia. Confirma el cobro o dale un boleto nuevo por el tiempo extra`
+                        : `Falta cobrar ${dinero(aCobrar)}: el conductor no ha pagado. Confirma que ya se lo cobraste`
+                );
+            }
+            // El monto se recalcula aquí: si pasó otra hora desde que se consultó el boleto, hay que volver a confirmar
+            if (Math.abs(Number(cobrado) - aCobrar) > 0.009) {
+                throw new ErrorNegocio(409, `El monto a cobrar es ${dinero(aCobrar)} (pudo cambiar si pasó otra hora). Revisa el boleto y confirma de nuevo`);
+            }
+        }
+
+        const montoTotal = fila.id_pago ? redondear(cobro.monto_pagado + cobro.monto_extra) : cobro.monto_total;
         if (!fila.id_pago) {
             await crearPagoYComprobante(cx, {
                 idEstancia: fila.id_estancia,
@@ -267,10 +332,9 @@ async function salida(folio, idOperador) {
                 metodo: 'Efectivo',
                 tolerancia: fila.minutos_tolerancia,
             });
-        } else if (cobro.monto_extra > 0) {
-            await cx.query('UPDATE pago SET monto = ? WHERE id_pago = ?', [montoTotal, fila.id_pago]);
-            await cx.query('UPDATE comprobante SET monto_pagado = ? WHERE id_pago = ?', [montoTotal, fila.id_pago]);
         }
+        // Si pagó en la app y se pasó de la tolerancia, el extra se cobra aquí. El pago y el comprobante de
+        // la app NO se modifican (siguen diciendo lo que se pagó con tarjeta); el total real queda en estancia.monto_total.
 
         await cx.query('UPDATE estancia SET fecha_salida = NOW(), duracion = ?, monto_total = ? WHERE id_estancia = ?', [
             cobro.duracion_horas,
@@ -280,7 +344,56 @@ async function salida(folio, idOperador) {
         await cx.query("UPDATE boleto SET estado = 'Finalizado' WHERE id_boleto = ?", [fila.id_boleto]);
         if (fila.id_cajon) await cx.query("UPDATE cajon SET estado = 'Disponible' WHERE id_cajon = ?", [fila.id_cajon]);
 
-        return { folio: fila.folio, monto_cobrado: cobro.monto_a_cobrar, monto_total: montoTotal, duracion_horas: cobro.duracion_horas };
+        return { folio: fila.folio, monto_cobrado: aCobrar, monto_total: montoTotal, duracion_horas: cobro.duracion_horas };
+    });
+}
+
+// Tolerancia vencida: en lugar de cobrar el extra en caseta, el operador le da un BOLETO NUEVO.
+// - El boleto pagado se cierra con lo que ya pagó, a la hora en que terminó su tolerancia.
+// - El boleto nuevo empieza a contar desde esa misma hora, en el mismo cajón y con la misma tarifa,
+//   y queda en la cuenta del mismo conductor: lo puede pagar en la app o en caseta como cualquier boleto.
+async function nuevoBoletoPorExcedente(folio, idOperador) {
+    return db.transaccion(async (cx) => {
+        const fila = await boletoDeCaseta(cx, folio, idOperador);
+        const cobro = resumenCobro(fila);
+        if (!cobro.tolerancia_vencida) {
+            throw new ErrorNegocio(409, 'Solo se da un boleto nuevo cuando el boleto ya se pagó y se le venció la tolerancia');
+        }
+
+        const { rows: tiempos } = await cx.query(
+            `SELECT p.fecha_pago + make_interval(mins => ?::int) AS fin_tolerancia,
+                    e.fecha_entrada, e.id_tarifa
+               FROM estancia e JOIN pago p ON p.id_estancia = e.id_estancia
+              WHERE e.id_estancia = ?`,
+            [fila.minutos_tolerancia, fila.id_estancia]
+        );
+        const { fin_tolerancia: fin, fecha_entrada: entrada, id_tarifa: idTarifa } = tiempos[0];
+        const horas = redondear((new Date(fin) - new Date(entrada)) / 3600000);
+
+        // 1) Se cierra el boleto pagado (el cajón sigue ocupado: el auto no ha salido)
+        await cx.query('UPDATE estancia SET fecha_salida = ?, duracion = ?, monto_total = ? WHERE id_estancia = ?', [
+            fin,
+            horas,
+            cobro.monto_pagado,
+            fila.id_estancia,
+        ]);
+        await cx.query("UPDATE boleto SET estado = 'Finalizado' WHERE id_boleto = ?", [fila.id_boleto]);
+
+        // 2) Boleto nuevo desde que terminó la tolerancia
+        const { rows: nuevo } = await cx.query(
+            'INSERT INTO boleto (id_usuario, folio, fecha_entrada) VALUES (?, ?, ?) RETURNING id_boleto',
+            [fila.id_usuario, `T${Date.now()}${Math.floor(Math.random() * 1000)}`.slice(0, 20), fin]
+        );
+        const idBoleto = nuevo[0].id_boleto;
+        const folioNuevo = String(idBoleto).padStart(6, '0');
+        await cx.query('UPDATE boleto SET folio = ? WHERE id_boleto = ?', [folioNuevo, idBoleto]);
+        await cx.query('INSERT INTO estancia (id_boleto, id_cajon, id_tarifa, fecha_entrada) VALUES (?, ?, ?, ?)', [
+            idBoleto,
+            fila.id_cajon,
+            idTarifa,
+            fin,
+        ]);
+        return { folio_anterior: fila.folio, folio_nuevo: folioNuevo, entrada: fin };
     });
 }
 
@@ -329,4 +442,4 @@ async function buscarDelOperador(idOperador, { folio, estado, idEstacionamiento,
     return { total: Number(conteo[0].total), boletos: filas.map(formatear) };
 }
 
-module.exports = { ESTADOS, buscarDelOperador, NO_ES_TUYO, porFolio, actualDeUsuario, historial, entrada, vincular, ubicar, liberar, pagar, ultimoComprobante, salida, recientes };
+module.exports = { ESTADOS, buscarDelOperador, NO_ES_TUYO, porFolio, actualDeUsuario, historial, entrada, vincular, ubicar, liberar, pagar, ultimoComprobante, salida, nuevoBoletoPorExcedente, recientes };

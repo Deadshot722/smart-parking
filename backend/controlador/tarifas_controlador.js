@@ -13,6 +13,8 @@ async function estacionamientoDeTarifa(id) {
     return t && t.id_estacionamiento;
 }
 
+const limpiarNombre = (t) => (t === undefined || t === null ? t : String(t).trim().replace(/\s+/g, ' ') || null);
+
 function error(datos, parcial) {
     const { costo, minutos_tolerancia, horario } = datos;
     if (!parcial && costo === undefined) return 'El costo es obligatorio';
@@ -20,7 +22,12 @@ function error(datos, parcial) {
     if (minutos_tolerancia !== undefined && !(Number.isInteger(Number(minutos_tolerancia)) && Number(minutos_tolerancia) >= 0 && Number(minutos_tolerancia) <= 240)) {
         return 'La tolerancia debe ser un número entero de minutos (0 a 240)';
     }
-    if (horario !== undefined && horario !== null && String(horario).length > 50) return 'El horario admite máximo 50 caracteres';
+    // "horario" es el nombre de la tarifa (ej. "Tarifa general"); es opcional
+    if (horario !== undefined && horario !== null && horario !== '') {
+        const nombre = String(horario).trim();
+        if (nombre.length > 50) return 'El nombre de la tarifa admite máximo 50 caracteres';
+        if (!/^[\p{L}0-9 .,()\-/]+$/u.test(nombre)) return 'El nombre de la tarifa solo puede tener letras, números, espacios y . , ( ) - /';
+    }
     return null;
 }
 
@@ -30,14 +37,16 @@ const crear = manejar(async (req, res) => {
     const mensaje = error(datos, false);
     if (mensaje) return res.status(400).json({ error: mensaje });
     await exigirPropio(req, datos.id_estacionamiento);
-    res.status(201).json(await modelo.crear({ ...datos, costo: Number(datos.costo) }));
+    res.status(201).json(await modelo.crear({ ...datos, costo: Number(datos.costo), horario: limpiarNombre(datos.horario) }));
 });
 
 const actualizar = manejar(async (req, res) => {
     const mensaje = error(req.body || {}, true);
     if (mensaje) return res.status(400).json({ error: mensaje });
     await exigirPropio(req, await estacionamientoDeTarifa(req.params.id), 'Tarifa no encontrada');
-    const t = await modelo.actualizar(req.params.id, req.body);
+    const cambios = { ...req.body };
+    if (cambios.horario !== undefined) cambios.horario = limpiarNombre(cambios.horario);
+    const t = await modelo.actualizar(req.params.id, cambios);
     if (!t) return res.status(404).json({ error: 'Tarifa no encontrada' });
     res.json(t);
 });

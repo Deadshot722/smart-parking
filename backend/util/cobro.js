@@ -24,6 +24,9 @@ function resumenCobro(fila) {
         tolerancia_restante: 0,
         monto_extra: 0,
         monto_a_cobrar: 0,
+        // true cuando ya pagó en la app pero no salió a tiempo: desde ese momento se cobra el tiempo extra
+        tolerancia_vencida: false,
+        minutos_excedidos: 0,
     };
 
     // Estancia ya cerrada: los montos guardados mandan.
@@ -44,6 +47,8 @@ function resumenCobro(fila) {
         resumen.tolerancia_restante = Math.max(0, tolerancia - desdePago);
         resumen.monto_extra = exceso > 0 ? calcularMonto(exceso, fila.costo) : 0; // RF-1.7
         resumen.monto_a_cobrar = resumen.monto_extra;
+        resumen.tolerancia_vencida = exceso > 0;
+        resumen.minutos_excedidos = exceso;
     } else {
         resumen.monto_a_cobrar = resumen.monto_total;
     }

@@ -15,11 +15,21 @@ const consultar = manejar(async (req, res) => {
     res.json(boleto);
 });
 
-// RF-1.8: confirmar pago y registrar salida
+// RF-1.8: registrar salida. Si hay algo por cobrar, `cobrado` (el monto que el operador cobró) es obligatorio.
 const salida = manejar(async (req, res) => {
+    const { folio, cobrado } = req.body || {};
+    if (!validarFolio(folio)) return res.status(400).json({ error: 'Folio inválido' });
+    if (cobrado !== undefined && cobrado !== null && !(Number.isFinite(Number(cobrado)) && Number(cobrado) >= 0)) {
+        return res.status(400).json({ error: 'El monto cobrado no es válido' });
+    }
+    res.json(await modelo.salida(folio.trim(), req.usuario.id_usuario, cobrado));
+});
+
+// Tolerancia vencida: boleto nuevo por el tiempo extra (en lugar de cobrarlo en caseta)
+const nuevoBoleto = manejar(async (req, res) => {
     const { folio } = req.body || {};
     if (!validarFolio(folio)) return res.status(400).json({ error: 'Folio inválido' });
-    res.json(await modelo.salida(folio.trim(), req.usuario.id_usuario));
+    res.status(201).json(await modelo.nuevoBoletoPorExcedente(folio.trim(), req.usuario.id_usuario));
 });
 
 // Consulta de TODOS los boletos del operador: ?folio=&estado=&estacionamiento=&pagina=
@@ -47,4 +57,4 @@ const todos = manejar(async (req, res) => {
 
 const recientes = manejar(async (req, res) => res.json(await modelo.recientes(15, req.usuario.id_usuario)));
 
-module.exports = { consultar, salida, recientes, todos };
+module.exports = { consultar, salida, nuevoBoleto, recientes, todos };

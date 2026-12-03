@@ -30,7 +30,7 @@ const obtener = manejar(async (req, res) => {
     res.json(e);
 });
 
-// CU-5.2: nombre, dirección real y horario válido
+// CU-5.2: nombre, dirección (con formato de dirección) y horario válido
 function datosValidos({ nombre, direccion, horario }, parcial = false) {
     if (!parcial && (!nombre || !direccion || !horario)) return 'Nombre, dirección y horario son obligatorios';
     if (nombre !== undefined && (typeof nombre !== 'string' || nombre.trim().length < 3 || nombre.length > 100)) {
@@ -49,7 +49,7 @@ function datosValidos({ nombre, direccion, horario }, parcial = false) {
 
 const limpiar = (t) => (typeof t === 'string' ? t.trim().replace(/\s+/g, ' ') : t);
 
-// Si la dirección no existe en el mapa se rechaza; si el servicio de mapas no responde, se acepta.
+// Solo si VALIDAR_DIRECCION=true: si la dirección no está en el mapa se rechaza; si el servicio no responde, se acepta.
 async function revisarDireccionReal(direccion, res) {
     const r = await verificarDireccion(direccion);
     if (r.encontrada === false) {

@@ -18,8 +18,8 @@ export default function ControlCajones() {
     if (lista && lista[0] && !idEst) setIdEst(String(lista[0].id_estacionamiento));
   }, [lista, idEst]);
 
-  const { datos: est } = useSondeo(() => pedirJSON(`/estacionamientos/${idEst}`), 2000, Boolean(idEst));
-  const { datos: cajones, recargar } = useSondeo(() => pedirJSON(`/niveles/${idNivel}/cajones`), 2000, Boolean(idNivel));
+  const { datos: est } = useSondeo(() => pedirJSON(`/estacionamientos/${idEst}`), 2000, Boolean(idEst), idEst);
+  const { datos: cajones, recargar } = useSondeo(() => pedirJSON(`/niveles/${idNivel}/cajones`), 2000, Boolean(idNivel), idNivel);
 
   async function alternar(c) {
     const nuevo = c.estado === 'Disponible' ? 'Ocupado' : 'Disponible';

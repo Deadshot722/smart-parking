@@ -2,10 +2,9 @@ import { useState } from 'react';
 import { useRouter } from 'next/router';
 import { enviar } from '../lib/api';
 import {
-  soloLetras, validarNombre, limpiarCorreo, validarCorreo, DOMINIOS_COMUNES,
+  soloLetras, errorNombre, limpiarCorreo, errorCorreo,
   limpiarContrasena, validarContrasena, SIMBOLOS_CONTRASENA,
 } from '../lib/validaciones';
-import BotonGitHub from '../components/BotonGitHub';
 
 // CU-1.1 Registrar cuenta (el usuario elige si es Conductor u Operador)
 export default function Registro() {
@@ -19,16 +18,16 @@ export default function Registro() {
   const [exito, setExito] = useState('');
   const [enviando, setEnviando] = useState(false);
 
-  const usuarioCorreo = correo.split('@')[0];
-
   async function registrar(e) {
     e.preventDefault();
     setError('');
     const datos = { nombre: nombre.trim().replace(/\s+/g, ' '), correo: correo.trim(), contrasena, rol };
 
     if (!datos.nombre || !datos.correo || !contrasena || !confirmar) return setError('Completa todos los campos.');
-    if (!validarNombre(datos.nombre)) return setError('El nombre solo puede contener letras y espacios.');
-    if (!validarCorreo(datos.correo)) return setError('El correo no es válido. Debe tener un solo @ y un dominio, por ejemplo nombre@gmail.com.');
+    const problemaNombre = errorNombre(datos.nombre);
+    if (problemaNombre) return setError(`${problemaNombre}.`);
+    const problemaCorreo = errorCorreo(datos.correo);
+    if (problemaCorreo) return setError(`${problemaCorreo}.`);
     if (!validarContrasena(contrasena)) {
       return setError(`La contraseña debe tener de 8 a 72 caracteres, al menos una letra y un número. Solo se permiten letras, números y ${SIMBOLOS_CONTRASENA}`);
     }
@@ -81,16 +80,8 @@ export default function Registro() {
             value={correo}
             onChange={(e) => setCorreo(limpiarCorreo(e.target.value))}
           />
+          <small className="ayuda">Mínimo 6 caracteres antes del @. Gmail, Hotmail, Outlook, Live, Yahoo, iCloud o tu correo del IPN.</small>
         </label>
-        {usuarioCorreo && !correo.includes('.', correo.indexOf('@') + 1) && (
-          <div className="sugerencias" aria-label="Completar correo">
-            {DOMINIOS_COMUNES.map((d) => (
-              <button type="button" key={d} className="chip" onClick={() => setCorreo(`${usuarioCorreo}@${d}`)}>
-                {usuarioCorreo}@{d}
-              </button>
-            ))}
-          </div>
-        )}
 
         <label>
           Contraseña
@@ -109,9 +100,6 @@ export default function Registro() {
       </form>
       {error && <p className="error">{error}</p>}
       {exito && <p className="exito">{exito}</p>}
-      <div className="separador"><span>o</span></div>
-      <BotonGitHub modo="registro" rol={rol}>Registrarme con GitHub como {rol}</BotonGitHub>
-      <p className="pie">Se usa el correo verificado de tu cuenta de GitHub. El tipo de cuenta es el que elegiste arriba.</p>
     </main>
   );
 }

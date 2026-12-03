@@ -34,7 +34,7 @@ export default function Vincular() {
   return (
     <main>
       <h1>Registrar boleto</h1>
-      <p>Escribe el folio del boleto que obtuviste en la pluma de entrada.</p>
+      <p>Escribe el folio de un boleto impreso en la pluma de entrada. Si pediste tu boleto desde la página <strong>Estacionamiento</strong>, ya está registrado en tu cuenta.</p>
       <form onSubmit={asociar} className="formulario" noValidate>
         <label>Folio del boleto<input value={folio} onChange={(e) => setFolio(e.target.value)} maxLength={20} inputMode="numeric" /></label>
         <div className="fila">

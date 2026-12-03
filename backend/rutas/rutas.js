@@ -5,7 +5,6 @@ const est = require('../controlador/estacionamientos_controlador');
 const tarifas = require('../controlador/tarifas_controlador');
 const boletos = require('../controlador/boletos_controlador');
 const caseta = require('../controlador/caseta_controlador');
-const github = require('../controlador/github_controlador');
 
 const router = express.Router();
 const conductor = [requerirSesion, requerirRol('Conductor')];
@@ -17,9 +16,6 @@ router.post('/auth/login', auth.login);
 router.post('/auth/logout', requerirSesion, auth.logout);
 router.get('/auth/yo', requerirSesion, auth.yo);
 
-// Registro e inicio de sesión con GitHub (OAuth)
-router.get('/auth/github', github.inicio);
-router.get('/auth/github/callback', github.callback);
 
 // Consulta pública (página de inicio, CU-5.1): aforo general, lista de estacionamientos y tarifas
 router.get('/aforo', est.aforo);
@@ -62,5 +58,6 @@ router.get('/caseta/recientes', operador, caseta.recientes);
 router.get('/caseta/boletos', operador, caseta.todos);
 router.get('/caseta/boleto/:folio', operador, caseta.consultar);
 router.post('/caseta/salida', operador, caseta.salida);
+router.post('/caseta/nuevo-boleto', operador, caseta.nuevoBoleto);
 
 module.exports = router;

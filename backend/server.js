@@ -27,7 +27,7 @@ app.get('/salud', async (req, res) => {
         await require('./db').query('SELECT 1');
     } catch (error) {
         estado.base_de_datos = 'sin conexión';
-        estado.detalle = error.message;
+        console.error('[salud] Base de datos:', error.message); // el detalle solo va al log, no a la respuesta pública
     }
     try {
         await require('./grpc/cliente').llamar('CalcularCobro', { minutos: 1, costo_hora: 1 }, { limiteMs: 2000 });

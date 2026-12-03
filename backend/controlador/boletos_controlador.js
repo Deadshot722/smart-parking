@@ -1,14 +1,15 @@
 const modelo = require('../modelo/boletos');
 const { manejar } = require('../util/http');
 const {
-    validarFolio, validarTarjeta, validarVencimiento, validarCVV, validarEnteroPositivo,
+    validarFolio, marcaTarjeta, errorTarjeta, errorCVV, errorTitular, validarVencimiento, validarEnteroPositivo,
 } = require('../validaciones');
 
-// POST /api/boletos/entrada  (el conductor pide su boleto en la entrada del estacionamiento)
+// POST /api/boletos/entrada  (el conductor pide su boleto en la entrada del estacionamiento).
+// El boleto queda registrado en su cuenta de una vez (no hace falta "Registrar boleto").
 const entrada = manejar(async (req, res) => {
     const id = (req.body || {}).id_estacionamiento;
     if (!validarEnteroPositivo(id)) return res.status(400).json({ error: 'id_estacionamiento es obligatorio' });
-    res.status(201).json(await modelo.entrada(Number(id)));
+    res.status(201).json(await modelo.entrada(Number(id), req.usuario.id_usuario));
 });
 
 const vincular = manejar(async (req, res) => {
@@ -40,15 +41,19 @@ const liberar = manejar(async (req, res) => {
     res.json(await modelo.actualDeUsuario(req.usuario.id_usuario));
 });
 
-// RNF-8: el servidor vuelve a validar la tarjeta aunque la app ya lo haya hecho
+// RNF-8: el servidor vuelve a validar la tarjeta aunque la app ya lo haya hecho.
+// Los datos de la tarjeta NO se guardan: solo la marca y los últimos 4 dígitos (ej. "Visa ****1111").
 const pagar = manejar(async (req, res) => {
-    const { numero_tarjeta, vencimiento, cvv } = req.body || {};
-    if (!validarTarjeta(numero_tarjeta)) return res.status(400).json({ error: 'El número de tarjeta debe tener 16 dígitos' });
-    if (!validarVencimiento(vencimiento)) return res.status(400).json({ error: 'El vencimiento debe ser MM/AA y no estar vencido' });
-    if (!validarCVV(cvv)) return res.status(400).json({ error: 'El CVV debe tener 3 dígitos' });
+    const { titular, numero_tarjeta, vencimiento, cvv } = req.body || {};
+    const problema =
+        errorTitular(titular) ||
+        errorTarjeta(numero_tarjeta) ||
+        (!validarVencimiento(vencimiento) && 'El vencimiento debe ser MM/AA y no estar vencido') ||
+        errorCVV(cvv, numero_tarjeta);
+    if (problema) return res.status(400).json({ error: problema });
 
-    const ultimos4 = numero_tarjeta.replace(/\s/g, '').slice(-4);
-    await modelo.pagar(req.usuario.id_usuario, ultimos4);
+    const numero = String(numero_tarjeta).replace(/[\s-]/g, '');
+    await modelo.pagar(req.usuario.id_usuario, `${marcaTarjeta(numero)} ****${numero.slice(-4)}`);
     res.status(201).json(await modelo.ultimoComprobante(req.usuario.id_usuario));
 });
 

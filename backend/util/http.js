@@ -1,10 +1,14 @@
 const { ErrorNegocio } = require('./errores');
 
 // Convierte cualquier error en una respuesta JSON con el código HTTP correcto.
-// Códigos de PostgreSQL: 23505 = valor repetido (UNIQUE), 23503 = llave foránea.
+// Códigos de PostgreSQL: 23505 = valor repetido (UNIQUE), 23503 = llave foránea,
+// 23001 = ON DELETE RESTRICT (ej. borrar una tarifa o un estacionamiento que ya tiene boletos).
 function responderError(res, error) {
     if (error instanceof ErrorNegocio) return res.status(error.status).json({ error: error.message });
     if (error.code === '23505') return res.status(409).json({ error: 'Ya existe un registro con esos datos' });
+    if (error.code === '23001') {
+        return res.status(409).json({ error: 'No se puede eliminar: ya hay boletos registrados con este dato (se conservan para el historial)' });
+    }
     if (error.code === '23503') {
         if (/update or delete on table/i.test(error.message)) {
             return res.status(409).json({ error: 'No se puede eliminar: hay información que depende de este registro' });

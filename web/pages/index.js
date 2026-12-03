@@ -16,11 +16,13 @@ const POLITICAS = [
 export default function Inicio() {
   const { datos: aforo, error } = useSondeo(() => pedirJSON('/aforo'), 2000);
   const { datos: tarifas } = useSondeo(() => pedirJSON('/tarifas'), 30000);
+  // Solo la tarifa en uso de cada estacionamiento (la que se cobra a los boletos nuevos)
+  const vigentes = (tarifas || []).filter((t) => t.vigente);
 
   return (
     <main>
       <h1>Smart-Parking</h1>
-      <p>Consulta en tiempo real cuántos cajones hay libres y ocupados. Se actualiza cada 2 segundos.</p>
+      <p>Consulta en tiempo real cuántos cajones hay libres y ocupados.</p>
 
       {error && <p className="error">{error}</p>}
       {!aforo && !error && <p>Cargando aforo…</p>}
@@ -52,18 +54,17 @@ export default function Inicio() {
       )}
 
       <h2>Tarifas</h2>
-      {tarifas && tarifas.length > 0 ? (
+      {vigentes.length > 0 ? (
         <div className="tabla-scroll">
           <table>
             <thead>
-              <tr><th>Estacionamiento</th><th>Costo</th><th>Cobro</th><th>Tolerancia de salida</th></tr>
+              <tr><th>Estacionamiento</th><th>Costo por hora o fracción</th><th>Tolerancia de salida</th></tr>
             </thead>
             <tbody>
-              {tarifas.map((t) => (
+              {vigentes.map((t) => (
                 <tr key={t.id_tarifa}>
                   <td>{t.estacionamiento}</td>
-                  <td>{dinero(t.costo)}</td>
-                  <td>{t.horario || 'Por hora o fracción'}</td>
+                  <td>{dinero(t.costo)} (mínimo 1 hora)</td>
                   <td>{t.minutos_tolerancia} min después del pago</td>
                 </tr>
               ))}
@@ -73,6 +74,14 @@ export default function Inicio() {
       ) : (
         <p>Aún no hay tarifas registradas.</p>
       )}
+
+      <h2>App para Android</h2>
+      <section className="panel app-android">
+        <p>Consulta los espacios disponibles desde tu celular.</p>
+        {/* El archivo se sube a web/public/descargas/ (ver DESPLIEGUE.md → "App Android") */}
+        <a className="btn" href="/descargas/smart-parking.apk" download>Descargar la app (APK)</a>
+        <p className="pie">Al instalarla, Android pedirá permitir apps de origen desconocido para tu navegador.</p>
+      </section>
 
       <h2>Políticas del estacionamiento</h2>
       <ul>{POLITICAS.map((p) => <li key={p}>{p}</li>)}</ul>

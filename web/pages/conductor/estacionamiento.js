@@ -5,7 +5,7 @@ import useSesion from '../../hooks/useSesion';
 import { formatearFechaHora } from '../../lib/formato';
 
 // RF-1.3 / RF-1.4: entrada del estacionamiento (simula la máquina de la pluma).
-// El conductor pide su boleto aquí y después lo registra en su cuenta (CU-3.1).
+// El boleto queda registrado en la cuenta del conductor al pedirlo (solo se puede tener uno activo).
 export default function Estacionamiento() {
   const usuario = useSesion('Conductor');
   const [lista, setLista] = useState([]);
@@ -60,8 +60,9 @@ export default function Estacionamiento() {
           <div className="folio-grande">{boleto.folio}</div>
           <div>Entrada: {formatearFechaHora(boleto.entrada)}</div>
           <div>Cajón asignado: {boleto.nivel} · {boleto.cajon}</div>
+          <p className="exito" style={{ marginTop: 10 }}>El boleto ya quedó registrado en tu cuenta.</p>
           <p style={{ marginTop: 14 }}>
-            <Link className="btn" href={`/conductor/vincular?folio=${encodeURIComponent(boleto.folio)}`}>Registrar este boleto en mi cuenta</Link>
+            <Link className="btn" href="/conductor/estancia">Ver mi estancia</Link>
           </p>
         </section>
       )}

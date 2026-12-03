@@ -9,7 +9,7 @@ export default function Ubicacion() {
   const usuario = useSesion('Conductor');
   const { datos: b, error: errorBoleto, recargar } = useSondeo(() => pedirJSON('/boletos/actual'), 3000, Boolean(usuario));
   const idEst = b && b.id_estacionamiento;
-  const { datos: est } = useSondeo(() => pedirJSON(`/estacionamientos/${idEst}`), 5000, Boolean(idEst));
+  const { datos: est } = useSondeo(() => pedirJSON(`/estacionamientos/${idEst}`), 5000, Boolean(idEst), idEst);
   const [idNivel, setIdNivel] = useState('');
   const [cajon, setCajon] = useState(null);
   const [mensaje, setMensaje] = useState({ tipo: '', texto: '' });
@@ -18,7 +18,7 @@ export default function Ubicacion() {
     if (est && !idNivel && est.niveles.length > 0) setIdNivel(String(est.niveles[0].id_nivel));
   }, [est, idNivel]);
 
-  const { datos: cajones } = useSondeo(() => pedirJSON(`/niveles/${idNivel}/cajones`), 2000, Boolean(idNivel));
+  const { datos: cajones } = useSondeo(() => pedirJSON(`/niveles/${idNivel}/cajones`), 2000, Boolean(idNivel), idNivel);
 
   async function guardar() {
     setMensaje({ tipo: '', texto: '' });

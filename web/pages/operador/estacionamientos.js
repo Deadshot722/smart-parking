@@ -31,7 +31,7 @@ export default function Estacionamientos() {
 
     const cuerpo = { nombre, direccion, horario: armarHorario(form.abre, form.cierra, form.todoElDia) };
     setGuardando(true);
-    aviso('', 'Verificando la dirección…');
+    aviso('', 'Guardando…');
     try {
       const r = edicion
         ? await enviar(`/estacionamientos/${edicion}`, 'PUT', cuerpo)
@@ -88,7 +88,7 @@ export default function Estacionamientos() {
               maxLength={200}
               onChange={(e) => setForm({ ...form, direccion: e.target.value })}
             />
-            <small className="ayuda">Calle y número, colonia, alcaldía o municipio y ciudad. Se comprueba que exista en el mapa.</small>
+            <small className="ayuda">Calle y número, colonia, alcaldía o municipio y ciudad. Solo se revisa el formato: tú eres responsable de que sea la dirección correcta.</small>
           </label>
           <div className="fila">
             <label>Abre<input type="time" value={form.abre} disabled={form.todoElDia} onChange={(e) => setForm({ ...form, abre: e.target.value })} /></label>

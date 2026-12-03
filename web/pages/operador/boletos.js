@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { pedirJSON } from '../../lib/api';
 import useSesion from '../../hooks/useSesion';
 import { dinero, formatearFechaHora } from '../../lib/formato';
+import EstadoBoleto, { LeyendaEstados } from '../../components/EstadoBoleto';
 
 // Consulta de TODOS los boletos de los estacionamientos del operador (con búsqueda, filtros y páginas)
 export default function Boletos() {
@@ -65,9 +66,9 @@ export default function Boletos() {
           <label>Estado
             <select value={estado} onChange={(e) => { setEstado(e.target.value); setPagina(1); }}>
               <option value="">Todos</option>
-              <option value="Activo">Activo</option>
-              <option value="Pagado">Pagado</option>
-              <option value="Finalizado">Finalizado</option>
+              <option value="Activo">Activo (dentro, sin pagar)</option>
+              <option value="Pagado">Pagado (pagó en la app, aún no sale; incluye tolerancia vencida)</option>
+              <option value="Finalizado">Finalizado (ya salió)</option>
             </select>
           </label>
           <label>Estacionamiento
@@ -80,6 +81,7 @@ export default function Boletos() {
         </div>
       </section>
 
+      <LeyendaEstados />
       {error && <p className="error">{error}</p>}
       {datos && datos.total === 0 && <p>No hay boletos con esos filtros.</p>}
       {datos && datos.total > 0 && (
@@ -97,9 +99,9 @@ export default function Boletos() {
                     <td>{b.estacionamiento}</td>
                     <td>{formatearFechaHora(b.entrada)}</td>
                     <td>{b.salida ? formatearFechaHora(b.salida) : '—'}</td>
-                    <td>{b.estado}</td>
+                    <td><EstadoBoleto estado={b.estado} vencida={b.tolerancia_vencida} /></td>
                     <td>{b.cajon ? `${b.nivel} · ${b.cajon}` : '—'}</td>
-                    <td>{b.estado === 'Finalizado' ? dinero(b.monto_total) : `${dinero(b.monto_a_cobrar)} por cobrar`}</td>
+                    <td>{b.estado === 'Finalizado' ? `${dinero(b.monto_total)} cobrado` : b.monto_a_cobrar > 0 ? `${dinero(b.monto_a_cobrar)} por cobrar` : 'Sin cobro pendiente'}</td>
                     <td>{b.estado !== 'Finalizado' && <Link href={`/operador/cobro?folio=${encodeURIComponent(b.folio)}`}>Cobrar</Link>}</td>
                   </tr>
                 ))}

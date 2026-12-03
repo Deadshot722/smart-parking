@@ -2,19 +2,77 @@
 // Nota: la base de datos ya está protegida contra inyección SQL porque todas las consultas usan
 // parámetros (?, $1...). Estas reglas además limitan qué caracteres se aceptan en cada campo.
 
-// El nombre solo puede tener letras (con acentos y ñ) y espacios entre palabras. Sin números ni símbolos.
-function validarNombre(nombre) {
-    if (typeof nombre !== 'string') return false;
-    const limpio = nombre.trim().replace(/\s+/g, ' ');
-    return limpio.length >= 2 && limpio.length <= 100 && /^\p{L}+(?: \p{L}+)*$/u.test(limpio);
+// ---------- Nombre ----------
+// Solo letras (con acentos y ñ) y espacios; máximo 8 palabras; sin repetir una palabra de 4 letras o más
+// ("Pancracio pancracio" no) y sin la misma letra 3 veces seguidas ("Pancraaacio" no).
+// Las palabras cortas sí se pueden repetir: "María de la Luz de la Cruz".
+const quitarAcentos = (t) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+
+function errorNombre(nombre) {
+    const limpio = String(nombre || '').trim().replace(/\s+/g, ' ');
+    if (limpio.length < 2 || limpio.length > 100) return 'El nombre debe tener entre 2 y 100 letras';
+    if (!/^\p{L}+(?: \p{L}+)*$/u.test(limpio)) return 'El nombre solo puede contener letras y espacios';
+    const palabras = limpio.split(' ');
+    if (palabras.length > 8) return 'El nombre puede tener máximo 8 palabras';
+    if (/(\p{L})\1\1/iu.test(quitarAcentos(limpio))) return 'El nombre no puede tener la misma letra 3 veces seguidas';
+    const vistas = new Set();
+    for (const p of palabras) {
+        const clave = quitarAcentos(p);
+        if (clave.length >= 4 && vistas.has(clave)) return 'El nombre no puede repetir la misma palabra';
+        vistas.add(clave);
+    }
+    return null;
 }
 
-// Correo: un solo @, usuario con letras/números/. _ - +, dominio con al menos un punto (ej. gmail.com).
+// ---------- Correo ----------
+// Un solo @, y después del @ solo proveedores reales (no "@pepito").
+// Antes del @: de 6 a 64 caracteres y con alguna letra (Gmail: de 6 a 30, solo letras, números y puntos).
+const DOMINIOS_PERMITIDOS = [
+    'gmail.com', 'googlemail.com',
+    'hotmail.com', 'hotmail.es', 'outlook.com', 'outlook.es', 'live.com', 'live.com.mx', 'msn.com',
+    'yahoo.com', 'yahoo.com.mx', 'yahoo.es',
+    'icloud.com', 'me.com', 'mac.com',
+    'aol.com', 'protonmail.com', 'proton.me', 'prodigy.net.mx',
+    'ipn.mx', 'alumno.ipn.mx',
+];
 const REGEX_CORREO = /^[A-Za-z0-9_+-]+(?:\.[A-Za-z0-9_+-]+)*@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/;
-function validarCorreo(correo) {
-    if (typeof correo !== 'string') return false;
-    const c = correo.trim();
-    return c.length <= 100 && (c.match(/@/g) || []).length === 1 && REGEX_CORREO.test(c);
+
+function errorCorreo(correo) {
+    const c = String(correo || '').trim().toLowerCase();
+    if ((c.match(/@/g) || []).length !== 1) return 'El correo debe tener un solo @';
+    if (c.length > 100 || !REGEX_CORREO.test(c)) return 'El correo no tiene un formato válido (ej. nombre@gmail.com)';
+    const [usuario, dominio] = c.split('@');
+    if (!DOMINIOS_PERMITIDOS.includes(dominio)) {
+        return 'Usa un correo de un proveedor real: Gmail, Hotmail, Outlook, Live, Yahoo, iCloud o tu correo del IPN';
+    }
+    if (!/[a-z]/.test(usuario)) return 'La parte antes del @ debe tener al menos una letra';
+    if (dominio === 'gmail.com' || dominio === 'googlemail.com') {
+        const base = usuario.split('+')[0];
+        if (base.replace(/\./g, '').length < 6 || base.length > 30 || !/^[a-z0-9.]+$/.test(base)) {
+            return 'Un correo de Gmail tiene de 6 a 30 caracteres antes del @ (letras, números y puntos)';
+        }
+    } else if (usuario.length < 6 || usuario.length > 64) {
+        return 'La parte antes del @ debe tener de 6 a 64 caracteres';
+    }
+    return null;
+}
+
+const validarNombre = (nombre) => errorNombre(nombre) === null;
+const validarCorreo = (correo) => errorCorreo(correo) === null;
+
+// ---------- Inicio de sesión ----------
+// Aquí NO se exige la lista de proveedores: solo que tenga forma de correo (las cuentas de prueba
+// @smartparking.mx deben poder entrar). La contraseña debe cumplir el formato del registro.
+function errorLogin(correo, contrasena) {
+    const c = String(correo || '').trim();
+    if (!c || !contrasena) return 'Ingresa tu correo y contraseña';
+    if ((c.match(/@/g) || []).length !== 1 || c.length > 100 || !REGEX_CORREO.test(c)) {
+        return 'Escribe un correo válido (ej. nombre@gmail.com)';
+    }
+    if (typeof contrasena !== 'string' || contrasena.length < 8 || contrasena.length > 72) {
+        return 'La contraseña tiene de 8 a 72 caracteres';
+    }
+    return null;
 }
 
 // Contraseña: 8 a 72 caracteres; solo letras sin acento, números y los símbolos . _ - ! ? # *
@@ -54,7 +112,7 @@ function validarHorario(horario) {
     return null;
 }
 
-// Dirección: revisión de formato (la existencia real se comprueba en util/geocodificar.js).
+// Dirección: solo revisión de formato (no hay forma automática de saber si existe; ver util/geocodificar.js).
 // - 10 a 200 caracteres; solo letras, números, espacios y . , # - / °
 // - al menos 2 palabras de 3+ letras (calle y colonia/ciudad), más letras que números
 // - sin el mismo carácter repetido 4 veces seguidas (ej. "aaaa", "1111", "....")
@@ -73,9 +131,60 @@ function validarDireccion(direccion) {
     return null;
 }
 
-// RNF-8: la tarjeta debe tener 16 dígitos, vencimiento MM/AA vigente y CVV de 3 dígitos.
-function validarTarjeta(numero) {
-    return typeof numero === 'string' && /^\d{16}$/.test(numero.replace(/\s/g, ''));
+// ---------- Tarjeta (RNF-8) ----------
+// American Express (empieza con 34 o 37): 15 dígitos y CVV de 4. Visa, Mastercard y las demás: 16 dígitos y CVV de 3.
+// El número además debe pasar el algoritmo de Luhn (el dígito verificador que traen todas las tarjetas reales).
+const soloDigitosTarjeta = (numero) => String(numero || '').replace(/[\s-]/g, '');
+
+function marcaTarjeta(numero) {
+    const n = soloDigitosTarjeta(numero);
+    if (/^3[47]/.test(n)) return 'American Express';
+    if (/^4/.test(n)) return 'Visa';
+    if (/^(5[1-5]|2[2-7])/.test(n)) return 'Mastercard';
+    return 'Tarjeta';
+}
+
+function pasaLuhn(n) {
+    let suma = 0;
+    for (let i = 0; i < n.length; i++) {
+        let d = Number(n[n.length - 1 - i]);
+        if (i % 2 === 1) {
+            d *= 2;
+            if (d > 9) d -= 9;
+        }
+        suma += d;
+    }
+    return suma % 10 === 0;
+}
+
+function errorTarjeta(numero) {
+    const n = soloDigitosTarjeta(numero);
+    if (!n) return 'Escribe el número de tarjeta';
+    if (!/^\d+$/.test(n)) return 'El número de tarjeta solo puede tener dígitos';
+    const esAmex = marcaTarjeta(n) === 'American Express';
+    if (esAmex && n.length !== 15) return 'Una tarjeta American Express tiene 15 dígitos';
+    if (!esAmex && n.length !== 16) return 'El número de tarjeta debe tener 16 dígitos';
+    if (!pasaLuhn(n)) return 'El número de tarjeta no es válido, revisa que esté bien escrito';
+    return null;
+}
+
+function errorCVV(cvv, numero) {
+    const largo = marcaTarjeta(numero) === 'American Express' ? 4 : 3;
+    if (typeof cvv !== 'string' || !new RegExp(`^\\d{${largo}}$`).test(cvv)) {
+        return largo === 4 ? 'En American Express el CVV tiene 4 dígitos (está al frente de la tarjeta)' : 'El CVV debe tener 3 dígitos';
+    }
+    return null;
+}
+
+// Titular: como aparece en la tarjeta. Mismas reglas que el nombre, con nombre y apellido, máximo 40 letras.
+function errorTitular(titular) {
+    const limpio = String(titular || '').trim().replace(/\s+/g, ' ');
+    if (!limpio) return 'Escribe el nombre del titular de la tarjeta';
+    if (limpio.length > 40) return 'El nombre del titular admite máximo 40 caracteres';
+    const problema = errorNombre(limpio);
+    if (problema) return problema.replace('El nombre', 'El nombre del titular');
+    if (limpio.split(' ').length < 2) return 'Escribe el nombre y apellido del titular, como aparece en la tarjeta';
+    return null;
 }
 
 function validarVencimiento(texto) {
@@ -88,10 +197,6 @@ function validarVencimiento(texto) {
     return anio > ahora.getFullYear() || (anio === ahora.getFullYear() && mes >= ahora.getMonth() + 1);
 }
 
-function validarCVV(cvv) {
-    return typeof cvv === 'string' && /^\d{3}$/.test(cvv);
-}
-
 function validarFolio(folio) {
     return typeof folio === 'string' && /^[A-Za-z0-9-]{1,20}$/.test(folio.trim());
 }
@@ -102,16 +207,23 @@ function validarEnteroPositivo(valor) {
 }
 
 module.exports = {
+    errorNombre,
+    errorCorreo,
+    DOMINIOS_PERMITIDOS,
     validarNombre,
     validarCorreo,
+    errorLogin,
     validarContrasena,
     SIMBOLOS_CONTRASENA,
     validarRol,
+    minutosDeHora,
     validarHorario,
     validarDireccion,
-    validarTarjeta,
+    marcaTarjeta,
+    errorTarjeta,
+    errorCVV,
+    errorTitular,
     validarVencimiento,
-    validarCVV,
     validarFolio,
     validarEnteroPositivo,
 };

@@ -25,7 +25,7 @@ async function main() {
         await estacionamientos.crearNivel(e.id_estacionamiento, { nombre: 'Sótano 1', sectores: 2, cajonesPorSector: 10 });
         await estacionamientos.crearNivel(e.id_estacionamiento, { nombre: 'Planta Baja', sectores: 2, cajonesPorSector: 8 });
         await estacionamientos.crearNivel(e.id_estacionamiento, { nombre: 'Piso 1', sectores: 3, cajonesPorSector: 10 });
-        await tarifas.crear({ id_estacionamiento: e.id_estacionamiento, costo: 20, horario: 'Por hora o fracción', minutos_tolerancia: 15 });
+        await tarifas.crear({ id_estacionamiento: e.id_estacionamiento, costo: 20, horario: 'Tarifa general', minutos_tolerancia: 15 });
     }
     console.log('Listo. Operador: operador@smartparking.mx · Conductor: conductor@smartparking.mx · Contraseña: Segura2026');
     await db.pool.end();

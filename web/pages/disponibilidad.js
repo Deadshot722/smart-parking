@@ -21,8 +21,8 @@ export default function Disponibilidad() {
     if (lista && lista.length > 0 && !idEst) setIdEst(String(lista[0].id_estacionamiento));
   }, [lista, idEst]);
 
-  const { datos: est, error: errorEst, recargar } = useSondeo(() => pedirJSON(`/estacionamientos/${idEst}`), 2000, Boolean(usuario && idEst));
-  const { datos: cajones } = useSondeo(() => pedirJSON(`/niveles/${idNivel}/cajones`), 2000, Boolean(usuario && idNivel));
+  const { datos: est, error: errorEst, recargar } = useSondeo(() => pedirJSON(`/estacionamientos/${idEst}`), 2000, Boolean(usuario && idEst), idEst);
+  const { datos: cajones } = useSondeo(() => pedirJSON(`/niveles/${idNivel}/cajones`), 2000, Boolean(usuario && idNivel), idNivel);
 
   const mensaje = error || errorEst;
   if (!usuario) return null;

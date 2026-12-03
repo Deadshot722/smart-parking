@@ -9,4 +9,13 @@ module.exports = {
   async rewrites() {
     return [{ source: '/api/:path*', destination: `${BACKEND_URL}/api/:path*` }];
   },
+  // La app Android (web/public/descargas/smart-parking.apk) se descarga con el tipo de archivo correcto
+  async headers() {
+    return [
+      {
+        source: '/descargas/:archivo*.apk',
+        headers: [{ key: 'Content-Type', value: 'application/vnd.android.package-archive' }],
+      },
+    ];
+  },
 };

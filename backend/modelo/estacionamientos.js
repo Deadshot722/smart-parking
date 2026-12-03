@@ -11,9 +11,15 @@ const ES_DEL_OPERADOR = `EXISTS (SELECT 1 FROM operador_estacionamiento oe
                                  WHERE oe.id_estacionamiento = e.id_estacionamiento AND oe.id_usuario = ?)`;
 
 // Sin idOperador: todos (vista pública y conductores). Con idOperador: solo los que ese operador creó.
+// "dentro" = vehículos con boleto Activo o Pagado (pueden no tener cajón guardado si ya lo liberaron).
+const VEHICULOS_DENTRO = `(SELECT COUNT(*) FROM boleto b
+                             JOIN estancia es ON es.id_boleto = b.id_boleto
+                             JOIN tarifa t ON t.id_tarifa = es.id_tarifa
+                            WHERE t.id_estacionamiento = e.id_estacionamiento AND b.estado IN ('Activo', 'Pagado')) AS dentro`;
+
 async function listar(idOperador) {
     const { rows } = await db.query(
-        `SELECT e.id_estacionamiento, e.nombre, e.direccion, e.horario, ${CONTEOS_NIVEL}
+        `SELECT e.id_estacionamiento, e.nombre, e.direccion, e.horario, ${CONTEOS_NIVEL}, ${VEHICULOS_DENTRO}
            FROM estacionamiento e
            LEFT JOIN nivel n ON n.id_estacionamiento = e.id_estacionamiento
            LEFT JOIN cajon c ON c.id_nivel = n.id_nivel
@@ -175,8 +181,8 @@ async function cambiarEstadoCajon(idCajon, estado) {
 async function aforo(idOperador) {
     const porEstacionamiento = await listar(idOperador);
     const total = porEstacionamiento.reduce(
-        (acc, e) => ({ libres: acc.libres + e.libres, ocupados: acc.ocupados + e.ocupados, total: acc.total + e.total }),
-        { libres: 0, ocupados: 0, total: 0 }
+        (acc, e) => ({ libres: acc.libres + e.libres, ocupados: acc.ocupados + e.ocupados, total: acc.total + e.total, dentro: acc.dentro + e.dentro }),
+        { libres: 0, ocupados: 0, total: 0, dentro: 0 }
     );
     return { ...total, estacionamientos: porEstacionamiento, actualizado: new Date().toISOString() };
 }
